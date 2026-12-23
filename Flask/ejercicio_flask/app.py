@@ -84,8 +84,22 @@ def create_task():
 
 
 @app.put("/tasks/<int:task_id>")
+def replace_task(task_id):
+    def build_replacement(current, data):
+        return {"id": current["id"], **data}
+
+    return apply_task_update(task_id, build_replacement)
+
+
 @app.patch("/tasks/<int:task_id>")
-def update_task(task_id):
+def patch_task(task_id):
+    def merge_changes(current, data):
+        return {**current, **data}
+
+    return apply_task_update(task_id, merge_changes)
+
+
+def apply_task_update(task_id, build_task):
     with FILE_LOCK:
         tasks = load_tasks()
         for index, task in enumerate(tasks):
@@ -99,9 +113,7 @@ def update_task(task_id):
             if "id" in data and (type(data["id"]) is not int or data["id"] != task_id):
                 return {"error": "Task ID cannot be changed."}, 400
 
-            # PUT replaces all fields. PATCH keeps omitted fields.
-            updated = task.copy() if request.method == "PATCH" else {"id": task_id}
-            updated.update(data)
+            updated = build_task(task, data)
             error = validate_task(updated)
             if error:
                 return {"error": error}, 400

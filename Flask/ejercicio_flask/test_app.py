@@ -94,3 +94,20 @@ def test_damaged_file(client):
     app.TASKS_FILE.write_text("[", encoding="utf-8")
     assert client.post("/tasks", json=TASK).status_code == 500
     assert app.TASKS_FILE.read_text(encoding="utf-8") == "["
+
+
+def test_same_body_requires_patch_for_partial_update(client):
+    client.post("/tasks", json=TASK)
+    changes = {"status": "Completed"}
+    assert client.put("/tasks/1", json=changes).status_code == 400
+    assert stored_tasks() == [TASK]
+    assert client.patch("/tasks/1", json=changes).status_code == 200
+    assert stored_tasks() == [{**TASK, **changes}]
+
+
+@pytest.mark.parametrize("method", ["PUT", "PATCH"])
+def test_update_cannot_reassign_id(client, method):
+    client.post("/tasks", json=TASK)
+    response = client.open("/tasks/1", method=method, json={**TASK, "id": 2})
+    assert response.status_code == 400
+    assert stored_tasks() == [TASK]
